@@ -16,7 +16,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { percentLabel, setLabel, WEEKDAYS, weightLabel } from '@/lib/format';
-import { isDeloadWeek, sessionIdFor, todaysWorkout, weekNumber } from '@/lib/plan';
+import { isDeloadWeek, sessionIdFor, timesPerWeek, todaysWorkout, weekNumber } from '@/lib/plan';
 import { nextCardioTarget, nextStrengthTarget } from '@/lib/progression';
 import { computeActivityStats } from '@/lib/stats';
 import { paceLine, setsThisWeek, strengthIndex } from '@/lib/strength';
@@ -66,11 +66,12 @@ export default function TodayScreen() {
   const goals: Record<string, number> = {};
   plan?.days.forEach((d) => {
     d.items.forEach((item) => {
-      if (item.type === 'strength') goals[item.category] = (goals[item.category] ?? 0) + item.sets;
+      if (item.type === 'strength')
+        goals[item.category] = (goals[item.category] ?? 0) + item.sets * timesPerWeek(plan, d);
     });
   });
   Object.keys(goals).forEach((key) => {
-    goals[key] = Math.round((goals[key] * plan!.weekdays.length) / plan!.days.length);
+    goals[key] = Math.round(goals[key]);
   });
 
   const describe = (item: PlanItem) => {

@@ -12,7 +12,7 @@ import { Button, Chip, IconButton, Screen, Segmented, Sheet, Stepper } from '@/c
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { WEEKDAYS } from '@/lib/format';
-import { makeItem, savePlan, TEMPLATES, weekNumber } from '@/lib/plan';
+import { isFixed, makeItem, savePlan, TEMPLATES, weekNumber } from '@/lib/plan';
 import { Level, Plan, PlanItem } from '@/lib/types';
 import { useTrainingData } from '@/lib/use-training-data';
 
@@ -81,8 +81,12 @@ export default function PlanScreen() {
             </ThemedText>
           </Pressable>
         ))}
-        <SectionHeader title="Training days" />
-        <DayChips weekdays={weekdays} onChange={setWeekdays} />
+        {!chosen.days().some((d) => d.weekdays) && (
+          <>
+            <SectionHeader title="Training days" />
+            <DayChips weekdays={weekdays} onChange={setWeekdays} />
+          </>
+        )}
         <Button
           label="Start my plan"
           onPress={() => {
@@ -107,6 +111,14 @@ export default function PlanScreen() {
 
   const changeItems = (day: number, items: PlanItem[]) =>
     update({ ...plan, days: plan.days.map((d, i) => (i === day ? { ...d, items } : d)) });
+
+  const assignDays = (day: number, next: number[]) => {
+    const days = plan.days.map((d, i) => ({
+      ...d,
+      weekdays: i === day ? next : (d.weekdays ?? []).filter((w) => !next.includes(w)),
+    }));
+    update({ ...plan, days, weekdays: days.flatMap((d) => d.weekdays).sort() });
+  };
 
   const changeItem = (patch: Partial<PlanItem>) => {
     if (!editing) return;
@@ -134,7 +146,9 @@ export default function PlanScreen() {
             />
           ))}
         </View>
-        <DayChips weekdays={plan.weekdays} onChange={(next) => update({ ...plan, weekdays: next })} />
+        {!isFixed(plan) && (
+          <DayChips weekdays={plan.weekdays} onChange={(next) => update({ ...plan, weekdays: next })} />
+        )}
         <Chip
           label={plan.deload ? 'Week 7 is lighter: on' : 'Week 7 is lighter: off'}
           selected={plan.deload}
@@ -148,6 +162,9 @@ export default function PlanScreen() {
             title={d.name}
             action={<IconButton icon="plus" label={`Add exercise to ${d.name}`} onPress={() => setAdding(dayIndex)} />}
           />
+          {isFixed(plan) && (
+            <DayChips weekdays={d.weekdays ?? []} allowEmpty onChange={(next) => assignDays(dayIndex, next)} />
+          )}
           {d.items.map((x, i) => (
             <Pressable
               key={i}
@@ -250,7 +267,15 @@ export default function PlanScreen() {
   );
 }
 
-function DayChips({ weekdays, onChange }: { weekdays: number[]; onChange: (next: number[]) => void }) {
+function DayChips({
+  weekdays,
+  allowEmpty,
+  onChange,
+}: {
+  weekdays: number[];
+  allowEmpty?: boolean;
+  onChange: (next: number[]) => void;
+}) {
   return (
     <View style={styles.days}>
       {WEEKDAYS.map((label, day) => {
@@ -262,7 +287,7 @@ function DayChips({ weekdays, onChange }: { weekdays: number[]; onChange: (next:
             selected={selected}
             onPress={() => {
               const next = selected ? weekdays.filter((d) => d !== day) : [...weekdays, day].sort();
-              if (next.length) onChange(next);
+              if (next.length || allowEmpty) onChange(next);
             }}
           />
         );

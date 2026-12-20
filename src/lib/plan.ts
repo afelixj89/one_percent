@@ -26,11 +26,24 @@ export function makeItem(exercise: Exercise): PlanItem {
   };
 }
 
-function day(id: string, name: string, ids: string[]): PlanDay {
-  return { id, name, items: ids.map((x) => makeItem(findExercise(x) ?? EXERCISES[0])) };
+function day(id: string, name: string, ids: string[], weekdays?: number[]): PlanDay {
+  const items = ids.map((x) => makeItem(findExercise(x) ?? EXERCISES[0]));
+  return weekdays ? { id, name, items, weekdays } : { id, name, items };
 }
 
 export const TEMPLATES = [
+  {
+    id: 'split',
+    name: 'Chest, legs, back',
+    note: 'Mon chest and shoulders, Wed legs, Thu back, cardio and abs the other days',
+    weekdays: [0, 1, 2, 3, 4, 5, 6],
+    days: () => [
+      day('chest', 'Chest and shoulders', ['bench-press', 'incline-db-press', 'cable-fly', 'overhead-press', 'lateral-raise'], [1]),
+      day('legs', 'Legs', ['squat', 'leg-press', 'romanian-deadlift', 'walking-lunge'], [3]),
+      day('back', 'Back', ['deadlift', 'lat-pulldown', 'barbell-row', 'pull-ups'], [4]),
+      day('cardio', 'Cardio and abs', ['running', 'cable-crunch', 'hanging-leg-raise'], [0, 2, 5, 6]),
+    ],
+  },
   {
     id: 'full',
     name: 'Full body',
@@ -82,21 +95,32 @@ export function sessionIdFor(dayId: string, date: Date = new Date()): string {
   return `plan-${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}-${dayId}`;
 }
 
+export function isFixed(plan: Plan): boolean {
+  return plan.days.some((d) => d.weekdays);
+}
+
+export function timesPerWeek(plan: Plan, planDay: PlanDay): number {
+  return planDay.weekdays ? planDay.weekdays.length : plan.weekdays.length / plan.days.length;
+}
+
 export function todaysWorkout(plan: Plan, sessions: WorkoutSession[], now: Date = new Date()) {
   const planned = sessions.filter((s) => s.planDay).sort((a, b) => a.date.localeCompare(b.date));
   const last = planned[planned.length - 1];
   const doneToday = !!last && new Date(last.date).toDateString() === now.toDateString();
   const lastIndex = last ? plan.days.findIndex((d) => d.id === last.planDay) : -1;
-  const index = doneToday ? Math.max(0, lastIndex) : (lastIndex + 1) % plan.days.length;
+  const fixed = isFixed(plan);
+  const on = (date: Date) => plan.days.find((d) => d.weekdays?.includes(date.getDay()));
+  const trains = (date: Date) => (fixed ? !!on(date) : plan.weekdays.includes(date.getDay()));
   let next = new Date(now);
   for (let i = 1; i <= 7; i++) {
     next = new Date(now.getTime() + i * DAY_MS);
-    if (plan.weekdays.includes(next.getDay())) break;
+    if (trains(next)) break;
   }
+  const upNext = fixed ? (on(now) ?? on(next)) : plan.days[(lastIndex + 1) % plan.days.length];
   return {
-    day: plan.days[index],
+    day: (doneToday ? plan.days[lastIndex] : upNext) ?? plan.days[0],
     started: doneToday,
-    trainingDay: plan.weekdays.includes(now.getDay()),
+    trainingDay: trains(now),
     nextDate: next,
   };
 }

@@ -67,6 +67,7 @@ export interface PlanDay {
   id: string;
   name: string;
   items: PlanItem[];
+  weekdays?: number[];
 }
 
 export interface Plan {
