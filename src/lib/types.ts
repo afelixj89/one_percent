@@ -1,5 +1,9 @@
 export type ExerciseType = 'strength' | 'cardio';
 
+export type Effort = 'easy' | 'right' | 'hard';
+
+export type Level = 'steady' | 'standard' | 'stretch';
+
 export interface Exercise {
   id: string;
   name: string;
@@ -13,8 +17,16 @@ export interface StrengthSet {
 }
 
 export interface CardioSet {
-  distance: number; // miles
+  distance: number;
   durationSeconds: number;
+  level?: number;
+  incline?: number;
+}
+
+export interface SetTarget {
+  weight: number | null;
+  reps: number;
+  sets: number;
 }
 
 export interface LoggedExercise {
@@ -23,12 +35,46 @@ export interface LoggedExercise {
   type: ExerciseType;
   strengthSets: StrengthSet[];
   cardioSets: CardioSet[];
+  target?: SetTarget;
+  effort?: Effort;
+  pain?: boolean;
+  done?: boolean;
+  slot?: number;
 }
 
 export interface WorkoutSession {
   id: string;
-  date: string; // ISO date string
+  date: string;
   exercises: LoggedExercise[];
+  planDay?: string;
+  deload?: boolean;
+}
+
+export interface PlanItem {
+  exerciseId: string;
+  exerciseName: string;
+  category: string;
+  type: ExerciseType;
+  sets: number;
+  repMin: number;
+  repMax: number;
+  step: number;
+  level: Level;
+  minutes: number;
+}
+
+export interface PlanDay {
+  id: string;
+  name: string;
+  items: PlanItem[];
+}
+
+export interface Plan {
+  startDate: string;
+  weeks: number;
+  weekdays: number[];
+  days: PlanDay[];
+  deload: boolean;
 }
 
 export interface PersonalRecord {
@@ -36,11 +82,9 @@ export interface PersonalRecord {
   exerciseName: string;
   type: ExerciseType;
   date: string;
-  // strength: best estimated 1-rep max
   estimated1RM?: number;
   bestWeight?: number;
   bestReps?: number;
-  // cardio: best speed (mph)
   bestSpeed?: number;
   bestDistance?: number;
   bestDurationSeconds?: number;

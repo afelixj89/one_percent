@@ -1,97 +1,68 @@
-import {
-  Tabs,
-  TabList,
-  TabTrigger,
-  TabSlot,
-  TabTriggerSlotProps,
-  TabListProps,
-} from 'expo-router/ui';
-import { Pressable, View, StyleSheet } from 'react-native';
+import { TabList, TabListProps, Tabs, TabSlot, TabTrigger, TabTriggerSlotProps } from 'expo-router/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Icon, IconName } from './icon';
 import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
 
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function AppTabs() {
   return (
     <Tabs>
       <TabSlot style={{ height: '100%' }} />
       <TabList asChild>
-        <CustomTabList>
+        <TabBar>
           <TabTrigger name="home" href="/" asChild>
-            <TabButton>Home</TabButton>
+            <TabButton icon="today" label="Today" />
+          </TabTrigger>
+          <TabTrigger name="plan" href="/plan" asChild>
+            <TabButton icon="plan" label="Plan" />
           </TabTrigger>
           <TabTrigger name="log-workout" href="/log-workout" asChild>
-            <TabButton>Log</TabButton>
+            <TabButton icon="log" label="Log" />
           </TabTrigger>
           <TabTrigger name="progress" href="/progress" asChild>
-            <TabButton>Progress</TabButton>
+            <TabButton icon="progress" label="Progress" />
           </TabTrigger>
-        </CustomTabList>
+        </TabBar>
       </TabList>
     </Tabs>
   );
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+function TabButton({ icon, label, isFocused, ...props }: TabTriggerSlotProps & { icon: IconName; label: string }) {
+  const theme = useTheme();
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'accent' : 'textSecondary'}>
-          {children}
-        </ThemedText>
-      </ThemedView>
+    <Pressable {...props} style={[styles.tab, isFocused && { backgroundColor: theme.accentSoft }]}>
+      <Icon name={icon} size={20} color={isFocused ? 'accent' : 'textSecondary'} />
+      <ThemedText type="caption" themeColor={isFocused ? 'accent' : 'textSecondary'}>
+        {label}
+      </ThemedText>
     </Pressable>
   );
 }
 
-export function CustomTabList(props: TabListProps) {
+function TabBar(props: TabListProps) {
+  const theme = useTheme();
   return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          One Percent
-        </ThemedText>
-
+    <View {...props} style={styles.bar}>
+      <View style={[styles.inner, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
         {props.children}
-      </ThemedView>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tabListContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: Spacing.three,
-    justifyContent: 'center',
-    alignItems: 'center',
+  bar: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: Spacing.three, alignItems: 'center' },
+  inner: {
     flexDirection: 'row',
+    width: '100%',
+    maxWidth: 420,
+    padding: Spacing.one,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
   },
-  innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexGrow: 1,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
-  },
-  brandText: {
-    marginRight: 'auto',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-  },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: Spacing.one, borderRadius: Radius.pill },
 });

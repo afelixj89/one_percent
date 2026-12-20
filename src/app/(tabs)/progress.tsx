@@ -1,268 +1,157 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ActivityCalendar } from '@/components/activity-calendar';
 import { Card } from '@/components/card';
 import { CategoryDot } from '@/components/category-dot';
+import { LineChart } from '@/components/line-chart';
 import { SectionHeader } from '@/components/section-header';
-import { StatTile, StatTileRow } from '@/components/stat-tile';
+import { Sparkline } from '@/components/sparkline';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useAuth } from '@/lib/auth-context';
-import {
-  compareExercises,
-  compareToLastWeek,
-  ComparisonStatus,
-  getSessionsOnSameWeekdayLastWeek,
-} from '@/lib/benchmark';
-import { getCustomExercises } from '@/lib/custom-exercises';
-import { EXERCISES } from '@/lib/exercises';
-import { computePRs } from '@/lib/pr-utils';
-import { computeActivityStats } from '@/lib/stats';
-import { getSessions } from '@/lib/storage';
-import { Exercise, PersonalRecord, WorkoutSession } from '@/lib/types';
-import { getDisplayName } from '@/lib/user-display';
+import { Button, Pill, Screen, Segmented } from '@/components/ui-kit';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth-context';
+import { compareExercises, compareToLastWeek, getSessionsOnSameWeekdayLastWeek } from '@/lib/benchmark';
+import { dayLabel, percentLabel } from '@/lib/format';
+import { exerciseTrends, inRange, percentChange, RangeId, RANGES, strengthIndex, Trend } from '@/lib/strength';
+import { getDisplayName } from '@/lib/user-display';
+import { useTrainingData } from '@/lib/use-training-data';
 
-function formatDate(date: Date | string): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-function formatShortDate(date: Date): string {
-  return date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-}
+const RANGE_OPTIONS = RANGES.map((r) => ({ id: r.id, label: r.id }));
 
 export default function ProgressScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const [sessions, setSessions] = useState<WorkoutSession[]>([]);
-  const [prs, setPrs] = useState<Record<string, PersonalRecord>>({});
+  const { sessions, categoryOf } = useTrainingData();
+  const [range, setRange] = useState<RangeId>('3M');
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      getSessions().then((loaded) => {
-        if (cancelled) return;
-        const sorted = [...loaded].sort((a, b) => b.date.localeCompare(a.date));
-        setSessions(sorted);
-        setPrs(computePRs(loaded));
-      });
-      getCustomExercises().then((loaded) => {
-        if (!cancelled) setCustomExercises(loaded);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, [])
-  );
+  const inWindow = inRange(strengthIndex(sessions), range);
+  const index = inWindow.map((p) => ({ date: p.date, value: p.value - inWindow[0].value }));
+  const change = index.length > 1 ? index[index.length - 1].value : null;
+  const trends = exerciseTrends(sessions);
 
-  function categoryFor(exerciseId: string): string | undefined {
-    return EXERCISES.find((e) => e.id === exerciseId)?.category ?? customExercises.find((e) => e.id === exerciseId)?.category;
-  }
-
-  const stats = useMemo(() => computeActivityStats(sessions), [sessions]);
-  const prList = Object.values(prs).sort((a, b) => a.exerciseName.localeCompare(b.exerciseName));
-
-  const selectedDaySessions = selectedDate
+  const onDay = selectedDate
     ? sessions.filter((s) => new Date(s.date).toDateString() === selectedDate.toDateString())
     : [];
-
-  const lastWeekSameDaySessions = selectedDate ? getSessionsOnSameWeekdayLastWeek(sessions, selectedDate) : [];
-  const dayComparisons =
-    selectedDate && (selectedDaySessions.length > 0 || lastWeekSameDaySessions.length > 0)
-      ? compareExercises(selectedDaySessions, lastWeekSameDaySessions)
+  const comparisons =
+    selectedDate && onDay.length
+      ? compareExercises(onDay, getSessionsOnSameWeekdayLastWeek(sessions, selectedDate))
       : [];
 
-  const comparisonColor: Record<ComparisonStatus, keyof typeof theme> = {
-    better: 'success',
-    worse: 'warning',
-    same: 'textSecondary',
-    new: 'textSecondary',
-    missed: 'textSecondary',
+  const row = (trend: Trend) => {
+    const points = inRange(trend.points, range);
+    const moved = percentChange(points);
+    const latest = trend.points[trend.points.length - 1].value;
+    const category = categoryOf(trend.exerciseId);
+    return (
+      <Pressable
+        key={trend.exerciseId}
+        accessibilityRole="button"
+        onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: trend.exerciseId } })}
+        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+        {category && <CategoryDot category={category} />}
+        <View style={styles.flex}>
+          <ThemedText type="smallBold">{trend.name}</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            {trend.type === 'cardio' ? `${latest.toFixed(1)} mph` : `${latest.toFixed(0)} lb estimated max`}
+          </ThemedText>
+        </View>
+        <Sparkline values={points.map((p) => p.value)} width={64} />
+        <View style={styles.change}>
+          {moved !== null && <Pill tone={moved >= 0 ? 'success' : 'warning'} label={percentLabel(moved)} />}
+        </View>
+      </Pressable>
+    );
   };
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}>
-          <ThemedText type="title" style={styles.title}>
-            Progress
-          </ThemedText>
+    <Screen>
+      <ThemedText type="title">Progress</ThemedText>
 
-          <StatTileRow>
-            <StatTile value={String(stats.currentStreak)} label="Day streak" accent={stats.currentStreak > 0} />
-            <StatTile value={String(stats.totalSessions)} label="Sessions" />
-            <StatTile value={String(stats.longestStreak)} label="Best streak" />
-          </StatTileRow>
+      <Card>
+        <ThemedText type="small" themeColor="textSecondary">
+          Strength score
+        </ThemedText>
+        <ThemedText type="display">{change === null ? '0.0%' : percentLabel(change)}</ThemedText>
+        <LineChart
+          points={index}
+          format={percentLabel}
+          empty="Log a lift on two different days to see your score."
+        />
+        <Segmented options={RANGE_OPTIONS} value={range} onChange={setRange} />
+        <ThemedText type="caption" themeColor="textSecondary">
+          The average change in estimated one-rep max across your lifts.
+        </ThemedText>
+      </Card>
 
-          <Card>
-            <SectionHeader
-              title={
-                stats.firstSessionDate
-                  ? `Training since ${formatShortDate(stats.firstSessionDate)}`
-                  : 'Activity'
-              }
-            />
-            <ActivityCalendar sessions={sessions} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
-
-            {selectedDate && (
-              <View style={[styles.selectedDayBlock, { borderTopColor: theme.border }]}>
-                <ThemedText type="smallBold">{formatDate(selectedDate)}</ThemedText>
-                {selectedDaySessions.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No workout logged.
-                  </ThemedText>
-                ) : (
-                  selectedDaySessions.map((session) =>
-                    session.exercises.map((ex, i) => (
-                      <ThemedText key={`${session.id}-${i}`} type="small" themeColor="textSecondary">
-                        {ex.exerciseName} — {ex.strengthSets.length + ex.cardioSets.length} set(s)
-                      </ThemedText>
-                    ))
-                  )
-                )}
-              </View>
-            )}
-
-            {selectedDate && dayComparisons.length > 0 && (
-              <View style={[styles.selectedDayBlock, { borderTopColor: theme.border }]}>
-                <ThemedText type="smallBold">
-                  vs. last {selectedDate.toLocaleDateString(undefined, { weekday: 'long' })}
-                </ThemedText>
-                {dayComparisons.map((comparison) => {
-                  const result = compareToLastWeek(comparison);
-                  return (
-                    <View key={comparison.exerciseId} style={styles.prRow}>
-                      <ThemedText type="small">{comparison.exerciseName}</ThemedText>
-                      <ThemedText type="small" themeColor={comparisonColor[result.status]}>
-                        {result.message}
-                      </ThemedText>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
+      {(['strength', 'cardio'] as const).map((type) => {
+        const list = trends.filter((t) => t.type === type);
+        if (!list.length) return null;
+        return (
+          <Card key={type}>
+            <SectionHeader title={type === 'strength' ? 'Your lifts' : 'Your cardio'} />
+            {list.map(row)}
           </Card>
+        );
+      })}
 
-          <Card>
-            <SectionHeader title="Personal Records" />
-            {prList.length === 0 ? (
-              <ThemedText themeColor="textSecondary">No PRs yet — log a workout to start.</ThemedText>
-            ) : (
-              prList.map((pr) => {
-                const category = categoryFor(pr.exerciseId);
-                return (
-                  <Pressable key={pr.exerciseId} onPress={() => router.push(`/exercise/${pr.exerciseId}`)}>
-                    <View style={styles.prRow}>
-                      <View style={styles.prRowLeft}>
-                        {category && <CategoryDot category={category} />}
-                        <View>
-                          <ThemedText type="small">{pr.exerciseName}</ThemedText>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            {formatDate(pr.date)}
-                          </ThemedText>
-                        </View>
-                      </View>
-                      <ThemedText type="smallBold">
-                        {pr.type === 'strength'
-                          ? `${pr.bestWeight} lbs x ${pr.bestReps}`
-                          : `${pr.bestSpeed?.toFixed(1)} mph`}
-                      </ThemedText>
-                    </View>
-                  </Pressable>
-                );
-              })
-            )}
-          </Card>
-
-          <Card>
-            <SectionHeader title="All Sessions" />
-            {sessions.length === 0 ? (
-              <ThemedText themeColor="textSecondary">Nothing logged yet.</ThemedText>
-            ) : (
-              sessions.map((session) => (
-                <View key={session.id} style={styles.sessionBlock}>
-                  <ThemedText type="smallBold">{formatDate(session.date)}</ThemedText>
-                  {session.exercises.map((ex, i) => (
-                    <ThemedText key={i} type="small" themeColor="textSecondary">
-                      {ex.exerciseName} — {ex.strengthSets.length + ex.cardioSets.length} set(s)
-                    </ThemedText>
-                  ))}
-                </View>
-              ))
-            )}
-          </Card>
-
-          <Card>
-            <SectionHeader title="Account" />
-            <ThemedText type="smallBold">{getDisplayName(user)}</ThemedText>
-            {user?.displayName && user?.email && (
+      <Card>
+        <SectionHeader title="Days you trained" />
+        <ActivityCalendar sessions={sessions} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
+        {selectedDate && (
+          <View style={[styles.day, { borderTopColor: theme.border }]}>
+            <ThemedText type="smallBold">{dayLabel(selectedDate)}</ThemedText>
+            {onDay.length === 0 && (
               <ThemedText type="small" themeColor="textSecondary">
-                {user.email}
+                No workout this day.
               </ThemedText>
             )}
-            <Pressable style={[styles.signOutButton, { borderColor: theme.border }]} onPress={() => signOut()}>
-              <ThemedText type="smallBold">Sign Out</ThemedText>
-            </Pressable>
-          </Card>
-        </ScrollView>
-      </SafeAreaView>
-    </ThemedView>
+            {comparisons.map((c) => {
+              const result = compareToLastWeek(c);
+              return (
+                <View key={c.exerciseId} style={styles.row}>
+                  <ThemedText type="small" style={styles.flex}>
+                    {c.exerciseName}
+                  </ThemedText>
+                  <ThemedText
+                    type="small"
+                    themeColor={
+                      result.status === 'better'
+                        ? 'success'
+                        : result.status === 'worse'
+                          ? 'warning'
+                          : 'textSecondary'
+                    }>
+                    {result.message}
+                  </ThemedText>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </Card>
+
+      <Card>
+        <SectionHeader title="Account" />
+        <ThemedText type="smallBold">{getDisplayName(user)}</ThemedText>
+        {user?.displayName && user?.email && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {user.email}
+          </ThemedText>
+        )}
+        <Button label="Sign out" kind="quiet" onPress={() => signOut()} />
+      </Card>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1 },
-  scroll: { flex: 1 },
-  scrollContent: {
-    paddingHorizontal: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.three,
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    width: '100%',
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    marginTop: Spacing.two,
-  },
-  prRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: Spacing.one,
-  },
-  prRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  sessionBlock: {
-    gap: Spacing.half,
-    paddingVertical: Spacing.one,
-  },
-  selectedDayBlock: {
-    gap: Spacing.half,
-    paddingTop: Spacing.two,
-    marginTop: Spacing.one,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  signOutButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.two,
-    alignItems: 'center',
-  },
+  flex: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
+  change: { minWidth: 68, alignItems: 'flex-end' },
+  day: { borderTopWidth: 1, paddingTop: Spacing.two, gap: Spacing.one },
 });

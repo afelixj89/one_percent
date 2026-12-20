@@ -1,159 +1,115 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { Card } from '@/components/card';
 import { CategoryDot } from '@/components/category-dot';
+import { LineChart } from '@/components/line-chart';
 import { SectionHeader } from '@/components/section-header';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { IconButton, Pill, Screen, Segmented } from '@/components/ui-kit';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { getCustomExercises } from '@/lib/custom-exercises';
-import { EXERCISES } from '@/lib/exercises';
-import { cardioSpeed, estimate1RM } from '@/lib/pr-utils';
-import { getSessions } from '@/lib/storage';
-import { Exercise, WorkoutSession } from '@/lib/types';
-import { TrendChart, TrendPoint } from '@/components/trend-chart';
+import { findExercise } from '@/lib/exercises';
+import { dayLabel, percentLabel, setLabel } from '@/lib/format';
+import { exerciseTrends, inRange, percentChange, RangeId, RANGES } from '@/lib/strength';
+import { useTrainingData } from '@/lib/use-training-data';
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-}
+const RANGE_OPTIONS = RANGES.map((r) => ({ id: r.id, label: r.id }));
 
-export default function ExerciseDetailScreen() {
+export default function ExerciseScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { sessions, custom, categoryOf } = useTrainingData();
+  const [range, setRange] = useState<RangeId>('All');
 
-  const [sessions, setSessions] = useState<WorkoutSession[]>([]);
-  const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
+  const trend = exerciseTrends(sessions).find((t) => t.exerciseId === id);
+  const history = [...sessions]
+    .reverse()
+    .flatMap((s) => s.exercises.filter((e) => e.exerciseId === id).map((e) => ({ session: s, logged: e })));
+  const info = findExercise(id) ?? custom.find((e) => e.id === id);
+  const name = info?.name ?? history[0]?.logged.exerciseName ?? 'Exercise';
+  const cardio = (info?.type ?? trend?.type) === 'cardio';
+  const category = categoryOf(id);
 
-  useEffect(() => {
-    getSessions().then((loaded) => setSessions([...loaded].sort((a, b) => b.date.localeCompare(a.date))));
-    getCustomExercises().then(setCustomExercises);
-  }, []);
-
-  const exerciseInfo = useMemo(
-    () => EXERCISES.find((e) => e.id === id) ?? customExercises.find((e) => e.id === id),
-    [id, customExercises]
-  );
-
-  const exerciseSessions = useMemo(
-    () => sessions.filter((s) => s.exercises.some((e) => e.exerciseId === id)),
-    [sessions, id]
-  );
-
-  const exerciseName = exerciseInfo?.name ?? exerciseSessions[0]?.exercises.find((e) => e.exerciseId === id)?.exerciseName ?? 'Exercise';
-  const exerciseType = exerciseInfo?.type ?? exerciseSessions[0]?.exercises.find((e) => e.exerciseId === id)?.type;
-
-  const trendPoints: TrendPoint[] = useMemo(() => {
-    const chronological = [...exerciseSessions].sort((a, b) => a.date.localeCompare(b.date));
-    const points: TrendPoint[] = [];
-    for (const session of chronological) {
-      const match = session.exercises.find((e) => e.exerciseId === id);
-      if (!match) continue;
-      if (match.type === 'strength' && match.strengthSets.length > 0) {
-        const best = Math.max(...match.strengthSets.map((s) => estimate1RM(s.weight, s.reps)));
-        points.push({ date: session.date, value: best });
-      } else if (match.type === 'cardio' && match.cardioSets.length > 0) {
-        const best = Math.max(...match.cardioSets.map((s) => cardioSpeed(s)));
-        points.push({ date: session.date, value: best });
-      }
-    }
-    return points;
-  }, [exerciseSessions, id]);
+  const points = inRange(trend?.points ?? [], range);
+  const moved = percentChange(points);
+  const latest = points[points.length - 1]?.value;
+  const format = (v: number) => (cardio ? `${v.toFixed(1)} mph` : `${v.toFixed(0)} lb`);
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <Pressable onPress={() => router.back()} hitSlop={12}>
-            <ThemedText type="link" themeColor="accent">
-              ‹ Back
-            </ThemedText>
-          </Pressable>
+    <Screen tabs={false}>
+      <View style={styles.row}>
+        <IconButton
+          icon="back"
+          label="Back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/progress'))}
+        />
+        {category && <CategoryDot category={category} />}
+        <ThemedText type="subtitle" style={styles.flex}>
+          {name}
+        </ThemedText>
+      </View>
 
-          <View style={styles.titleRow}>
-            {exerciseInfo && <CategoryDot category={exerciseInfo.category} size={14} />}
-            <ThemedText type="title" style={styles.title}>
-              {exerciseName}
+      <Card>
+        <ThemedText type="small" themeColor="textSecondary">
+          {cardio ? 'Speed' : 'Estimated one-rep max'}
+        </ThemedText>
+        <View style={styles.row}>
+          <ThemedText type="display">{latest ? format(latest) : 'No data'}</ThemedText>
+          {moved !== null && <Pill tone={moved >= 0 ? 'success' : 'warning'} label={percentLabel(moved)} />}
+        </View>
+        <LineChart
+          points={points}
+          format={format}
+          markRecords
+          height={190}
+          empty="Do this exercise on two different days to see a line."
+        />
+        <Segmented options={RANGE_OPTIONS} value={range} onChange={setRange} />
+        {points.length > 1 && (
+          <ThemedText type="caption" themeColor="textSecondary">
+            Green dots are personal records.
+          </ThemedText>
+        )}
+      </Card>
+
+      <Card>
+        <SectionHeader title="History" />
+        {history.length === 0 && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Nothing logged yet.
+          </ThemedText>
+        )}
+        {history.map(({ session, logged }, i) => (
+          <View key={`${session.id}-${i}`} style={[styles.history, { borderTopColor: theme.border }]}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {dayLabel(session.date)}
             </ThemedText>
+            <View style={styles.sets}>
+              {logged.strengthSets.map((s, n) => (
+                <ThemedText key={n} type="small">
+                  {setLabel(s.weight, s.reps)}
+                </ThemedText>
+              ))}
+              {logged.cardioSets.map((s, n) => (
+                <ThemedText key={n} type="small">
+                  {(s.durationSeconds / 60).toFixed(0)} min, {s.distance} mi
+                  {s.level ? `, level ${s.level}` : ''}
+                </ThemedText>
+              ))}
+            </View>
           </View>
-
-          <Card>
-            <SectionHeader title={exerciseType === 'cardio' ? 'Pace Trend' : 'Estimated 1RM Trend'} />
-            <TrendChart
-              points={trendPoints}
-              valueLabel={(v) => (exerciseType === 'cardio' ? `${v.toFixed(1)} mph` : `${v.toFixed(0)} lbs (est.)`)}
-            />
-          </Card>
-
-          <Card>
-            <SectionHeader title="History" />
-            {exerciseSessions.length === 0 ? (
-              <ThemedText themeColor="textSecondary">No sets logged yet.</ThemedText>
-            ) : (
-              exerciseSessions.map((session) => {
-                const match = session.exercises.find((e) => e.exerciseId === id);
-                if (!match) return null;
-                return (
-                  <View key={session.id} style={[styles.historyRow, { borderColor: theme.border }]}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {formatDate(session.date)}
-                    </ThemedText>
-                    <View style={styles.setList}>
-                      {match.strengthSets.map((s, i) => (
-                        <ThemedText key={i} type="small">
-                          {s.weight} lbs × {s.reps}
-                        </ThemedText>
-                      ))}
-                      {match.cardioSets.map((s, i) => (
-                        <ThemedText key={i} type="small">
-                          {s.distance} mi in {(s.durationSeconds / 60).toFixed(1)} min
-                        </ThemedText>
-                      ))}
-                    </View>
-                  </View>
-                );
-              })
-            )}
-          </Card>
-        </ScrollView>
-      </SafeAreaView>
-    </ThemedView>
+        ))}
+      </Card>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1 },
-  scrollContent: {
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.two,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.three,
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    width: '100%',
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-  },
-  historyRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.two,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  setList: {
-    alignItems: 'flex-end',
-    gap: Spacing.half,
-  },
+  flex: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },
+  history: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, paddingTop: Spacing.two },
+  sets: { alignItems: 'flex-end' },
 });

@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Font, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { googleWebClientId } from '@/lib/firebase';
@@ -66,7 +66,7 @@ export default function LoginScreen() {
               <ThemedText type="title" style={styles.title}>
                 One Percent
               </ThemedText>
-              <ThemedText themeColor="textSecondary">Get a little better, every day.</ThemedText>
+              <ThemedText themeColor="textSecondary">Get 1% better, one set at a time.</ThemedText>
             </View>
 
             <Card>
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 40,
-    lineHeight: 46,
+    lineHeight: 48,
   },
   modeRow: {
     flexDirection: 'row',
@@ -185,6 +185,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   input: {
+    fontFamily: Font.regular,
+    fontSize: 16,
     borderWidth: 1,
     borderRadius: Spacing.two,
     paddingHorizontal: Spacing.three,

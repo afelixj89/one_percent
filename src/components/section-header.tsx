@@ -3,28 +3,15 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
 
-import { Spacing } from '@/constants/theme';
-
-type SectionHeaderProps = {
-  title: string;
-  action?: ReactNode;
-};
-
-export function SectionHeader({ title, action }: SectionHeaderProps) {
+export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <View style={styles.row}>
-      <ThemedText type="eyebrow" themeColor="textSecondary">
-        {title}
-      </ThemedText>
+      <ThemedText type="heading">{title}</ThemedText>
       {action}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

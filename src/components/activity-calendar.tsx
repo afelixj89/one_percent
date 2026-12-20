@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
+import { IconButton } from './ui-kit';
 
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -61,19 +62,13 @@ export function ActivityCalendar({ sessions, selectedDate, onSelectDate }: Activ
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Pressable onPress={() => shiftMonth(-1)} hitSlop={12}>
-          <ThemedText type="subtitle" style={styles.chevron}>
-            ‹
-          </ThemedText>
-        </Pressable>
+        <IconButton icon="back" label="Previous month" onPress={() => shiftMonth(-1)} />
         <ThemedText type="smallBold">{monthLabel}</ThemedText>
-        <Pressable onPress={() => shiftMonth(1)} disabled={isCurrentMonth} hitSlop={12}>
-          <ThemedText
-            type="subtitle"
-            style={[styles.chevron, isCurrentMonth && styles.chevronDisabled]}>
-            ›
-          </ThemedText>
-        </Pressable>
+        {isCurrentMonth ? (
+          <View style={styles.spacer} />
+        ) : (
+          <IconButton icon="next" label="Next month" onPress={() => shiftMonth(1)} />
+        )}
       </View>
 
       <View style={styles.weekdayRow}>
@@ -127,13 +122,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.one,
   },
-  chevron: {
-    fontSize: 22,
-    lineHeight: 26,
-    paddingHorizontal: Spacing.two,
-  },
-  chevronDisabled: {
-    opacity: 0.3,
+  spacer: {
+    width: 44,
   },
   weekdayRow: {
     flexDirection: 'row',
