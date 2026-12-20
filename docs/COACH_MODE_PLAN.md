@@ -1,6 +1,6 @@
 # One Percent: Coach Mode plan
 
-Written 2026-12-20. Status: phases 0 to 2 and the redesign are built, not yet committed or deployed. Phases 3 (App Store) and 4 (photo recognition) are not built.
+Written 2026-12-20. Status: phases 0 to 2 and the redesign are built and deployed to https://one-percent-34e0c.web.app. Phases 3 (App Store) and 4 (photo recognition) are not built.
 
 ## The goal
 
